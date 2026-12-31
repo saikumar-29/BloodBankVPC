@@ -1,44 +1,63 @@
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-mysql-headless
+  namespace: default
+spec:
+  clusterIP: None
+  selector:
+    app: db
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: bankapp-statefulset
+  name: bank-statefulset
+  namespace: default
 spec:
-  serviceName: "bankapp-service"
+  serviceName: bank-mysql-headless
   replicas: 1
   selector:
     matchLabels:
-      app: bankapp
+      app: db
   template:
     metadata:
       labels:
-        app: bankapp
+        app: db
     spec:
       containers:
-      - name: bankapp-container
-        image: shaikmustafa/charan:db
-        ports:
-        - containerPort: 3306
-        envFrom:
-        - secretRef:
-            name: bankapp-db-secret
-        - configMapRef:
-            name: bankapp-config
+        - name: bank-container
+          image: 324908171224.dkr.ecr.us-east-1.amazonaws.com/bank:db
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "500m"
+              memory: "1Gi"
+          envFrom:
+            - secretRef:
+                name: bank-secret
+          volumeMounts:
+            - name: bank-persistent-storage
+              mountPath: /var/lib/mysql
+              subPath: mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: bank-persistent-storage
+      spec:
+        storageClassName: bank-storage
+        accessModes:
+          - ReadWriteOnce      # EBS can attach to only ONE node at a time
         resources:
           requests:
-            cpu: "100m"
-            memory: "128Mi"
-          limits:
-            cpu: "500m"
-            memory: "256Mi"
-        volumeMounts:
-        - name: mysql-persistent-storage
-          mountPath: /usr/share/nginx/html
-  volumeClaimTemplates:
-  - metadata:
-      name: mysql-persistent-storage
-    spec:
-      accessModes: ["ReadWriteOnce"]
-      resources:
-        requests:
-          storage: 1Gi 
+            storage: 1Gi
